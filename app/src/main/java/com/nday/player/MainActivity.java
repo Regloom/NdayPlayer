@@ -40,7 +40,7 @@ public class MainActivity extends Activity {
     private TextView title;
     private TextView message;
     private ProgressBar loading;
-    private Button btnVideos, btnCollections, btnHistory, btnYears, btnProfile, btnSpeed;
+    private Button btnVideos, btnCollections, btnHistory, btnYears, btnProfile, btnQuality, btnSpeed;
     private final CardAdapter adapter = new CardAdapter();
 
     private int mode = MODE_VIDEOS;
@@ -76,6 +76,7 @@ public class MainActivity extends Activity {
         btnHistory = findViewById(R.id.btn_history);
         btnYears = findViewById(R.id.btn_years);
         btnProfile = findViewById(R.id.btn_profile);
+        btnQuality = findViewById(R.id.btn_quality);
         btnSpeed = findViewById(R.id.btn_speed);
 
         grid.setAdapter(adapter);
@@ -91,6 +92,7 @@ public class MainActivity extends Activity {
         btnHistory.setOnClickListener(v -> show(MODE_HISTORY, getString(R.string.history_title)));
         btnYears.setOnClickListener(v -> show(MODE_YEARS, getString(R.string.years)));
         btnProfile.setOnClickListener(v -> onProfile());
+        btnQuality.setOnClickListener(v -> cycleDefaultQuality());
         btnSpeed.setOnClickListener(v -> cycleDefaultSpeed());
         message.setOnClickListener(v -> {
             allVideosStale = true;
@@ -127,6 +129,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        updateQualityButton();
         updateSpeedButton();
         loadUser();
     }
@@ -416,6 +419,27 @@ public class MainActivity extends Activity {
                     reload();
                 })
                 .show();
+    }
+
+    private void cycleDefaultQuality() {
+        int cur = session.quality();
+        int next = Session.QUALITIES[0];
+        for (int i = 0; i < Session.QUALITIES.length; i++) {
+            if (Session.QUALITIES[i] == cur) {
+                next = Session.QUALITIES[(i + 1) % Session.QUALITIES.length];
+                break;
+            }
+        }
+        session.setQuality(next);
+        updateQualityButton();
+    }
+
+    private void updateQualityButton() {
+        btnQuality.setText(getString(R.string.quality_button, formatQuality(this, session.quality())));
+    }
+
+    static String formatQuality(android.content.Context ctx, int q) {
+        return q <= 0 ? ctx.getString(R.string.quality_auto) : q + "p";
     }
 
     private void cycleDefaultSpeed() {

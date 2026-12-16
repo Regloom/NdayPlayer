@@ -72,19 +72,22 @@ public class PlayerActivity extends Activity {
     private Video video;
 
     private SimpleExoPlayer player;
+    private DefaultTrackSelector trackSelector;
     private FrameLayout videoFrame;
     private SurfaceView surface;
     private View overlay;
-    private TextView title, position, duration, speedLabel, speedBadge, centerIcon, errorView;
+    private TextView title, position, duration, qualityLabel, speedLabel, speedBadge, centerIcon, errorView;
     private SeekBar seekBar;
     private ProgressBar buffering;
-    private Button btnPlayPause, btnSpeed;
+    private Button btnPlayPause, btnQuality, btnSpeed;
     /** Touchscreen device (phone/tablet): show touch controls and accept gestures. */
     private boolean touch;
     /** The user is dragging the seek bar; don't overwrite it from the player position. */
     private boolean dragging;
 
     private float speed;
+    private int quality;
+    private int playingHeight;
     private float videoAspect;
     private long resumePositionMs;
     private boolean seeking;
@@ -119,6 +122,7 @@ public class PlayerActivity extends Activity {
         int startSec = getIntent().getIntExtra(EXTRA_START_SEC, 0);
         resumePositionMs = startSec >= DetailActivity.MIN_RESUME_SEC ? startSec * 1000L : 0;
         speed = session.speed();
+        quality = session.quality();
 
         videoFrame = findViewById(R.id.video_frame);
         surface = findViewById(R.id.surface);
@@ -126,6 +130,7 @@ public class PlayerActivity extends Activity {
         title = findViewById(R.id.player_title);
         position = findViewById(R.id.player_position);
         duration = findViewById(R.id.player_duration);
+        qualityLabel = findViewById(R.id.player_quality);
         speedLabel = findViewById(R.id.player_speed);
         speedBadge = findViewById(R.id.speed_badge);
         centerIcon = findViewById(R.id.center_icon);
@@ -134,6 +139,7 @@ public class PlayerActivity extends Activity {
         buffering = findViewById(R.id.buffering);
 
         btnPlayPause = findViewById(R.id.btn_play_pause);
+        btnQuality = findViewById(R.id.btn_quality);
         btnSpeed = findViewById(R.id.btn_speed);
         touch = getPackageManager().hasSystemFeature(PackageManager.FEATURE_TOUCHSCREEN);
         if (touch) {
@@ -143,6 +149,7 @@ public class PlayerActivity extends Activity {
         }
 
         title.setText(video.title);
+        updateQualityLabel();
         updateSpeedLabel();
         videoFrame.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
             if (r - l != or - ol || b - t != ob - ot) applyAspect();
@@ -153,6 +160,7 @@ public class PlayerActivity extends Activity {
         findViewById(R.id.touch_controls).setVisibility(View.VISIBLE);
         ((TextView) findViewById(R.id.player_hints)).setText(R.string.player_hints_touch);
         btnPlayPause.setOnClickListener(v -> togglePlay());
+        btnQuality.setOnClickListener(v -> chooseQuality());
         btnSpeed.setOnClickListener(v -> chooseSpeed());
         findViewById(R.id.btn_rewind).setOnClickListener(v -> seekTap(-10_000));
         findViewById(R.id.btn_forward).setOnClickListener(v -> seekTap(10_000));
@@ -241,6 +249,8 @@ public class PlayerActivity extends Activity {
             reportProgress();
             player.release();
             player = null;
+            trackSelector = null;
+            playingHeight = 0;
         }
     }
 
@@ -289,8 +299,10 @@ public class PlayerActivity extends Activity {
             source = new ProgressiveMediaSource.Factory(http).setDrmSessionManager(drm).createMediaSource(uri);
         }
 
+        trackSelector = new DefaultTrackSelector(this);
+        applyQuality();
         player = new SimpleExoPlayer.Builder(this, new PcmRenderersFactory(this))
-                .setTrackSelector(new DefaultTrackSelector(this))
+                .setTrackSelector(trackSelector)
                 .build();
         player.setAudioAttributes(new AudioAttributes.Builder()
                 .setUsage(C.USAGE_MEDIA)
@@ -320,6 +332,8 @@ public class PlayerActivity extends Activity {
             @Override
             public void onVideoSizeChanged(int width, int height, int unappliedRotationDegrees,
                                            float pixelWidthHeightRatio) {
+                playingHeight = height;
+                updateQualityLabel();
                 videoAspect = height == 0 ? 0 : width * pixelWidthHeightRatio / height;
                 applyAspect();
             }
@@ -376,7 +390,7 @@ public class PlayerActivity extends Activity {
                 if (first) stepSpeed(-1);
                 return true;
             case KeyEvent.KEYCODE_MENU:
-                if (first) chooseSpeed();
+                if (first) openSettingsMenu();
                 return true;
             default:
                 return super.dispatchKeyEvent(event);
@@ -457,6 +471,68 @@ public class PlayerActivity extends Activity {
         seeking = false;
         if (target >= 0) player.seekTo(target);
         updateProgress();
+    }
+
+    private void openSettingsMenu() {
+        String[] items = {
+                getString(R.string.quality_button, MainActivity.formatQuality(this, quality)),
+                getString(R.string.speed_button, MainActivity.formatSpeed(speed))
+        };
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.player_settings)
+                .setItems(items, (d, which) -> {
+                    if (which == 0) chooseQuality();
+                    else chooseSpeed();
+                })
+                .show();
+    }
+
+    // ---------------------------------------------------------------- quality
+
+    private void chooseQuality() {
+        String[] labels = new String[Session.QUALITIES.length];
+        int checked = 0;
+        for (int i = 0; i < labels.length; i++) {
+            labels[i] = MainActivity.formatQuality(this, Session.QUALITIES[i]);
+            if (Session.QUALITIES[i] == quality) checked = i;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.quality)
+                .setSingleChoiceItems(labels, checked, (d, which) -> {
+                    setQuality(Session.QUALITIES[which]);
+                    d.dismiss();
+                })
+                .show();
+    }
+
+    private void setQuality(int maxHeight) {
+        quality = maxHeight;
+        session.setQuality(maxHeight);
+        applyQuality();
+        updateQualityLabel();
+        speedBadge.setText(MainActivity.formatQuality(this, maxHeight));
+        speedBadge.setVisibility(View.VISIBLE);
+        handler.removeCallbacks(hideBadge);
+        handler.postDelayed(hideBadge, 1500);
+        showOverlay();
+    }
+
+    private void applyQuality() {
+        if (trackSelector == null) return;
+        DefaultTrackSelector.ParametersBuilder b = trackSelector.buildUponParameters();
+        if (quality > 0) {
+            b.setMaxVideoSize(Integer.MAX_VALUE, quality);
+        } else {
+            b.clearVideoSizeConstraints();
+        }
+        trackSelector.setParameters(b);
+    }
+
+    private void updateQualityLabel() {
+        String label = MainActivity.formatQuality(this, quality);
+        String badge = quality == 0 && playingHeight > 0 ? label + " (" + playingHeight + "p)" : label;
+        qualityLabel.setText(badge);
+        btnQuality.setText(label);
     }
 
     // ---------------------------------------------------------------- speed
@@ -568,6 +644,8 @@ public class PlayerActivity extends Activity {
         if (player != null) {
             player.release();
             player = null;
+            trackSelector = null;
+            playingHeight = 0;
         }
         initPlayer();
     }

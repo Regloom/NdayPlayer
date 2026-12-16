@@ -23,6 +23,10 @@
     <string name="speed">Скорость</string>
     <string name="speed_button">Скорость %1$s</string>
     <string name="speed_badge">%1$s</string>
+    <string name="quality">Качество</string>
+    <string name="quality_auto">Авто</string>
+    <string name="quality_button">Качество %1$s</string>
+    <string name="player_settings">Настройки</string>
     <string name="empty">Здесь пока ничего нет</string>
     <string name="error_video_server">Сайт nday.club не отдал данные этого видео (ошибка сервера %1$d). Обычно так бывает с ещё не опубликованными видео и стримами — попробуйте позже.</string>
     <string name="error_connect">Не удалось подключиться к сайту nday.club. Нажмите OK, чтобы повторить.</string>
@@ -52,7 +56,7 @@
     <string name="auth_footer">Вопросы по работе приложения: info@nday.club</string>
 
     <string name="player_hints_touch">Двойной тап слева/справа — перемотка 10 с</string>
-    <string name="player_hints">OK — пауза    ◀ ▶ — перемотка    ▲ ▼ — скорость    ☰ — выбор скорости</string>
+    <string name="player_hints">OK — пауза    ◀ ▶ — перемотка    ▲ ▼ — скорость    ☰ — скорость и качество</string>
     <string name="retry_hint">Нажмите OK, чтобы повторить, или Назад для выхода</string>
     <string name="error_no_stream">Для этого видео нет ссылки на поток</string>
     <string name="error_drm_unsupported">Устройство не поддерживает защиту %1$s</string>

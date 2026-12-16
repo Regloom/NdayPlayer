@@ -53,6 +53,11 @@
             android:minWidth="10dp" />
 
         <Button
+            android:id="@+id/btn_quality"
+            style="@style/TvButton"
+            android:text="@string/quality" />
+
+        <Button
             android:id="@+id/btn_speed"
             style="@style/TvButton"
             android:text="@string/speed" />
